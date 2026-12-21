@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from collections import deque
 from datetime import UTC, datetime
 from uuid import uuid4
 
 
 class EventStore:
     def __init__(self) -> None:
-        self._events: list[dict[str, object]] = []
+        self._events: deque[dict[str, object]] = deque(maxlen=50)
 
     def publish(self, event_type: str, payload: dict[str, object]) -> dict[str, object]:
         event = {
@@ -21,7 +22,7 @@ class EventStore:
         return event
 
     def recent(self) -> list[dict[str, object]]:
-        return self._events[-50:]
+        return list(self._events)
 
 
 def capability_document() -> dict[str, object]:

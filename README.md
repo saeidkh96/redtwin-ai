@@ -40,6 +40,12 @@ python -m venv .venv
 
 Open `http://127.0.0.1:8000`. The API docs are at `/docs`.
 
+The dashboard lists the machines returned by the factory API. Select a machine and
+a scenario, then choose **Run scenario**. To compare two states, advance one tick,
+run **Vibration spike** on the assembly robot and inspect its risk explanation.
+Select **Recovery** on that robot to return it to idle. The event feed keeps the
+latest 50 events in memory. Restarting the process resets the simulation and feed.
+
 Run the deterministic CLI demo:
 
 ```bash

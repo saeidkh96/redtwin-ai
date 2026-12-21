@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RedTwin AI · Factory simulation</title>
+  <style>
+    * { box-sizing: border-box }
+    body { font: 16px/1.5 system-ui,sans-serif; color: #eef1f7; background: #101217; max-width: 1220px; margin: auto; padding: 32px 5% }
+    header, form, .row { display:flex; flex-wrap:wrap; align-items:center; gap: 12px }
+    header, .row { justify-content:space-between }
+    h1,h2,h3,p { margin: 0 }
+    h1 b, .bad { color: #ff7878 }
+    h2 { font-size: 1.15rem; margin-top: 24px }
+    h3 { font-size: 1rem }
+    header p, label, #kpis, #notice, dt, .muted { color: #b6c0d0 }
+    form { align-items:flex-end; margin: 24px 0 12px }
+    label { display:grid; gap: 5px }
+    select,button { padding: 10px 12px; font: inherit; border: 1px solid #485263; background:#202633; color:inherit; border-radius: 8px; min-height:46px; max-width: 100% }
+    button { cursor:pointer; font-weight:600 }
+    button:disabled { opacity:.55; cursor:wait }
+    button[type=submit] { background:#ae3039; border-color:#d84653 }
+    #machines { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 265px),1fr)); gap:12px; margin-top:16px }
+    article { padding:18px; border:1px solid #343b49; background:#1b202b; border-radius:12px }
+    article.selected { border-color:#ce6975 }
+    .running { color:#74e9bd }
+    #notice.error { color:#ffa49e }
+    dl { display:grid; grid-template-columns:1fr auto; margin: 12px 0 0; gap:4px; font-variant-numeric:tabular-nums }
+    dd { margin:0; text-align:right }
+    #insights > * { margin-top:10px }
+    @media (max-width:560px) { form > * { flex: 1 1 100%; min-width:0 } body { padding: 18px } }
+  </style>
+</head>
+<body>
+  <header><h1><b>Red</b>Twin AI</h1><p>Smart factory · Simulation only</p></header>
+  <form id="controls">
+    <label>Machine<select id="machine" required disabled></select></label>
+    <label>Scenario<select id="scenario">
+      <option value="overload">Overload</option>
+      <option value="cooling_failure">Cooling failure</option>
+      <option value="vibration_spike">Vibration spike</option>
+      <option value="recovery">Recovery</option>
+    </select></label>
+    <button id="run" type="submit" disabled>Run scenario</button>
+    <button id="tick" type="button" disabled>Advance tick</button>
+    <button id="refresh" type="button">Refresh</button>
+  </form>
+  <p id="notice" role="status">Loading factory…</p>
+  <h2>Factory state</h2>
+  <p id="kpis"></p>
+  <div id="machines"></div>
+  <h2>Risk insights</h2>
+  <div id="insights"></div>
+  <script>
+    const byId = id => document.getElementById(id);
+    const target = byId('machine');
+    function node(tag, value, style = '') {
+      const element = document.createElement(tag);
+      element.textContent = value;
+      element.className = style;
+      return element;
+    }
+    function highlight() {
+      for (const card of byId('machines').children) {
+        card.classList.toggle('selected', card.dataset.machine === target.value);
+      }
+    }
+    function render(state) {
+      const previous = target.value;
+      target.replaceChildren(...state.machines.map(m => new Option(m.name, m.id)));
+      if (state.machines.some(m => m.id === previous)) target.value = previous;
+      const k = state.kpis;
+      byId('kpis').textContent = `Tick ${state.tick} · ${k.available_machines}/${k.machine_count} available · ${k.total_energy_kw} kW · ${k.total_throughput_units_h} units/h`;
+      byId('machines').replaceChildren(...state.machines.map(m => {
+        const card = node('article', '');
+        card.dataset.machine = m.id;
+        const row = node('div', '', 'row');
+        const status = ['degraded','failed'].includes(m.status) ? 'bad' : m.status;
+        row.append(node('h3', m.name), node('strong', m.status, status));
+        const values = node('dl', '');
+        for (const [label, value, unit] of [
+          ['Temperature', m.temperature_c, '°C'], ['Vibration', m.vibration_mm_s, 'mm/s'],
+          ['Power', m.energy_kw, 'kW'], ['Throughput', m.throughput_units_h, 'units/h'],
+          ['Health', m.health_score, '/ 100']
+        ]) values.append(node('dt', label), node('dd', Number(value.toFixed(2)) + ' ' + unit));
+        card.append(row, values);
+        return card;
+      }));
+      highlight();
+    }
+    async function request(url, body) {
+      const response = await fetch(url, body ? {
+        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+      } : {});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response.json();
+    }
+    async function update(url = '/v1/twin/state', body) {
+      const notice = byId('notice');
+      const controls = Array.from(byId('controls').elements);
+      controls.forEach(control => control.disabled = true);
+      notice.className = '';
+      notice.textContent = 'Updating…';
+      byId('insights').replaceChildren();
+      try {
+        const result = await request(url, body);
+        render(result.state ?? result);
+        const {insights} = await request('/v1/insights');
+        for (const item of insights) {
+          const card = node('article', '');
+          card.append(node('strong', `${item.machine_id} · ${item.severity} · ${item.risk_score}/100`, 'bad'),
+            node('p', item.explanation), node('p', item.recommendation, 'muted'));
+          byId('insights').append(card);
+        }
+        if (!insights.length) byId('insights').append(node('p','No anomalies detected.', 'muted'));
+        notice.textContent = result.outcome ? result.target_machine + ' · ' + result.outcome : 'Factory data updated.';
+      } catch (error) {
+        notice.className = 'error';
+        notice.textContent = `Update incomplete (${error.message}). Refresh to check the current state before retrying.`;
+        byId('kpis').textContent = '';
+        byId('machines').replaceChildren();
+        byId('insights').replaceChildren();
+      } finally {
+        controls.forEach(control => control.disabled = false);
+        const unavailable = !byId('machines').childElementCount;
+        target.disabled = byId('run').disabled = byId('tick').disabled = unavailable;
+      }
+    }
+    target.addEventListener('change', highlight);
+    byId('controls').addEventListener('submit', event => {
+      event.preventDefault();
+      update('/v1/scenarios/run', {name: byId('scenario').value, machine_id: target.value});
+    });
+    byId('tick').onclick = () => update('/v1/twin/tick', {steps: 1});
+    byId('refresh').onclick = () => update();
+    update();
+  </script>
+</body>
+</html>

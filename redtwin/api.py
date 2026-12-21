@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -71,9 +73,4 @@ def get_events() -> dict[str, object]:
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def dashboard() -> str:
-    return '''<!doctype html><html><head><meta charset="utf-8"><title>RedTwin AI</title>
-<style>body{font-family:system-ui;background:#101217;color:#edf0f5;max-width:1100px;margin:40px auto;padding:0 20px}h1 b{color:#f04444}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.card{background:#1c2029;border:1px solid #303746;border-radius:12px;padding:16px}.bad{color:#ff6b6b}.ok{color:#59d69d}button,select{padding:10px;border-radius:7px;border:0;margin-right:8px}pre{white-space:pre-wrap;background:#171a21;padding:15px;border-radius:10px}</style></head>
-<body><h1><b>Red</b>Twin AI <small>v1.0.0</small></h1><p>Smart Factory Digital Twin — simulate, inspect, decide.</p>
-<button onclick="tick()">Advance Tick</button><select id="scenario"><option value="overload">Overload</option><option value="cooling_failure">Cooling failure</option><option value="vibration_spike">Vibration spike</option><option value="recovery">Recovery</option></select><button onclick="runScenario()">Run Scenario on mixer</button>
-<h2>Factory State</h2><div class="grid" id="machines"></div><h2>AI Insights</h2><pre id="insights">Loading…</pre>
-<script>async function load(){let s=await fetch('/v1/twin/state').then(r=>r.json());document.querySelector('#machines').innerHTML=s.machines.map(m=>`<div class="card"><b>${m.name}</b><p class="${m.status==='degraded'?'bad':'ok'}">${m.status}</p><small>${m.temperature_c}°C · ${m.vibration_mm_s} mm/s<br>${m.energy_kw} kW · Health ${m.health_score}</small></div>`).join('');let i=await fetch('/v1/insights').then(r=>r.json());document.querySelector('#insights').textContent=i.insights.length?JSON.stringify(i.insights,null,2):'No anomalies detected.'}async function tick(){await fetch('/v1/twin/tick',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"steps":1}'});load()}async function runScenario(){await fetch('/v1/scenarios/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.querySelector('#scenario').value,machine_id:'mixer-01'})});load()}load()</script></body></html>'''
+    return Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
